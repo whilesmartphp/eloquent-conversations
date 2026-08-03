@@ -6,3 +6,4 @@ workbench/storage
 storage/
 .vscode
 composer.lock
+package.mk

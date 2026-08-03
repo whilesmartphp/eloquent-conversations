@@ -8,6 +8,9 @@ class ConversationResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $messageResource = config('conversations.resources.message', MessageResource::class);
+        $participantResource = config('conversations.resources.participant', ParticipantResource::class);
+
         return [
             'id' => $this->id,
             'owner_type' => $this->owner_type,
@@ -19,8 +22,8 @@ class ConversationResource extends JsonResource
             'subject' => $this->subject,
             'last_message_at' => $this->last_message_at?->toIso8601String(),
             'metadata' => $this->metadata,
-            'messages' => MessageResource::collection($this->whenLoaded('messages')),
-            'participants' => ParticipantResource::collection($this->whenLoaded('participants')),
+            'messages' => $messageResource::collection($this->whenLoaded('messages')),
+            'participants' => $participantResource::collection($this->whenLoaded('participants')),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),

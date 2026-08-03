@@ -4,19 +4,20 @@ namespace Whilesmart\Conversations\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use Whilesmart\Conversations\Concerns\RunsConversationHooks;
+use Whilesmart\Conversations\Enums\ConversationAction;
 use Whilesmart\Conversations\Http\Requests\StoreConversationRequest;
 use Whilesmart\Conversations\Http\Requests\UpdateConversationRequest;
-use Whilesmart\Conversations\Http\Resources\ConversationResource;
 use Whilesmart\Conversations\Models\Conversation;
 use Whilesmart\OwnerAccess\Concerns\AuthorizesOwnerController;
 
-class ConversationController extends Controller
+class ConversationController extends ApiController
 {
-    use AuthorizesOwnerController;
+    use AuthorizesOwnerController, RunsConversationHooks;
 
     public function index(Request $request): JsonResponse
     {
+        $request = $this->runBeforeHooks($request, ConversationAction::INDEX);
         $model = $this->model();
         $query = $this->scopeAccessibleOwners($model::query(), $request->user());
 
@@ -42,53 +43,64 @@ class ConversationController extends Controller
             ->orderByDesc('id')
             ->paginate((int) $request->input('per_page', 25));
 
-        return response()->json([
-            'success' => true,
-            'data' => ConversationResource::collection($conversations)->response()->getData(true),
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resourceCollection('conversation', $conversations)->response()->getData(true)),
+            ConversationAction::INDEX,
+        );
     }
 
     public function store(StoreConversationRequest $request): JsonResponse
     {
+        /** @var StoreConversationRequest $request */
+        $request = $this->runBeforeHooks($request, ConversationAction::STORE);
         $model = $this->model();
         $conversation = $model::create($request->validated());
 
-        return response()->json([
-            'success' => true,
-            'data' => new ConversationResource($conversation),
-        ], 201);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resource('conversation', $conversation), 201),
+            ConversationAction::STORE,
+        );
     }
 
     public function show(Request $request, $conversation): JsonResponse
     {
+        $request = $this->runBeforeHooks($request, ConversationAction::SHOW);
         $this->authorizeAccessTo($conversation, $request->user());
 
-        return response()->json([
-            'success' => true,
-            'data' => new ConversationResource($conversation->load(['messages', 'participants'])),
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resource('conversation', $conversation->load(['messages', 'participants']))),
+            ConversationAction::SHOW,
+        );
     }
 
     public function update(UpdateConversationRequest $request, $conversation): JsonResponse
     {
+        /** @var UpdateConversationRequest $request */
+        $request = $this->runBeforeHooks($request, ConversationAction::UPDATE);
         $this->authorizeAccessTo($conversation, $request->user());
         $conversation->update($request->validated());
 
-        return response()->json([
-            'success' => true,
-            'data' => new ConversationResource($conversation->fresh()),
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resource('conversation', $conversation->fresh())),
+            ConversationAction::UPDATE,
+        );
     }
 
     public function destroy(Request $request, $conversation): JsonResponse
     {
+        $request = $this->runBeforeHooks($request, ConversationAction::DESTROY);
         $this->authorizeAccessTo($conversation, $request->user());
         $conversation->delete();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Conversation deleted.',
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success(statusCode: 200, message: 'Conversation deleted.'),
+            ConversationAction::DESTROY,
+        );
     }
 
     private function model(): string
