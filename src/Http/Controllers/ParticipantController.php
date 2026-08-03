@@ -4,30 +4,34 @@ namespace Whilesmart\Conversations\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use Whilesmart\Conversations\Concerns\RunsConversationHooks;
+use Whilesmart\Conversations\Enums\ConversationAction;
 use Whilesmart\Conversations\Events\ParticipantJoined;
 use Whilesmart\Conversations\Http\Requests\StoreParticipantRequest;
-use Whilesmart\Conversations\Http\Resources\ParticipantResource;
 use Whilesmart\OwnerAccess\Concerns\AuthorizesOwnerController;
 
-class ParticipantController extends Controller
+class ParticipantController extends ApiController
 {
-    use AuthorizesOwnerController;
+    use AuthorizesOwnerController, RunsConversationHooks;
 
     public function index(Request $request, $conversation): JsonResponse
     {
+        $request = $this->runBeforeHooks($request, ConversationAction::INDEX_PARTICIPANTS);
         $this->authorizeAccessTo($conversation, $request->user());
 
         $participants = $conversation->participants()->orderBy('id')->get();
 
-        return response()->json([
-            'success' => true,
-            'data' => ParticipantResource::collection($participants),
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resourceCollection('participant', $participants)),
+            ConversationAction::INDEX_PARTICIPANTS,
+        );
     }
 
     public function store(StoreParticipantRequest $request, $conversation): JsonResponse
     {
+        /** @var StoreParticipantRequest $request */
+        $request = $this->runBeforeHooks($request, ConversationAction::STORE_PARTICIPANT);
         $this->authorizeAccessTo($conversation, $request->user());
 
         $data = $request->validated();
@@ -44,10 +48,11 @@ class ParticipantController extends Controller
             ParticipantJoined::dispatch($participant);
         }
 
-        return response()->json([
-            'success' => true,
-            'data' => new ParticipantResource($participant),
-        ], $participant->wasRecentlyCreated ? 201 : 200);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resource('participant', $participant), $participant->wasRecentlyCreated ? 201 : 200),
+            ConversationAction::STORE_PARTICIPANT,
+        );
     }
 
     /**
@@ -55,12 +60,17 @@ class ParticipantController extends Controller
      */
     public function read(Request $request, $conversation): JsonResponse
     {
+        $request = $this->runBeforeHooks($request, ConversationAction::MARK_READ);
         $this->authorizeAccessTo($conversation, $request->user());
 
         $user = $request->user();
 
         if (! $user) {
-            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+            return $this->runAfterHooks(
+                $request,
+                $this->failure('Unauthenticated.', 401),
+                ConversationAction::MARK_READ,
+            );
         }
 
         $participant = $conversation->participants()->updateOrCreate(
@@ -71,9 +81,10 @@ class ParticipantController extends Controller
             ['last_read_at' => now()],
         );
 
-        return response()->json([
-            'success' => true,
-            'data' => new ParticipantResource($participant),
-        ]);
+        return $this->runAfterHooks(
+            $request,
+            $this->success($this->resource('participant', $participant)),
+            ConversationAction::MARK_READ,
+        );
     }
 }
